@@ -20,6 +20,14 @@ MAX_INPUT_CHARS = 40_000
 MAX_TOKENS = 4_000
 TIMEOUT_SECONDS = 600
 MAX_CONCURRENT = 2
+# gpt-oss always reasons before it answers: "think" can only set how long (low/medium/high), and the
+# reasoning counts against num_predict. Without headroom a short answer limit is spent on reasoning
+# and the reply comes back empty.
+REASONING_HEADROOM = 1_000
+
+
+def always_reasons(model: str) -> bool:
+    return model.lower().startswith("gpt-oss")
 
 
 class CompleteRequest(BaseModel):
@@ -61,6 +69,11 @@ class Completer:
             self._inflight += 1
         started = time.monotonic()
         try:
+            think: bool | str = request.think
+            num_predict = request.max_tokens
+            if always_reasons(model):
+                think = "medium" if request.think else "low"
+                num_predict += REASONING_HEADROOM
             body: dict[str, Any] = {
                 "model": model,
                 "messages": [
@@ -68,8 +81,8 @@ class Completer:
                     {"role": "user", "content": request.user},
                 ],
                 "stream": False,
-                "think": request.think,
-                "options": {"temperature": 0, "num_predict": request.max_tokens},
+                "think": think,
+                "options": {"temperature": 0, "num_predict": num_predict},
             }
             if request.json_output:
                 body["format"] = "json"

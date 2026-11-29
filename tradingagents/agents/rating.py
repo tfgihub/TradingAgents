@@ -52,6 +52,39 @@ _RATING_LINE_RE = re.compile(
 # A line presenting the scale rather than a decision ("Rating Scale: Buy, ...").
 _RATING_SCALE_RE = re.compile(r"rating\s*(scale|options|legend)", re.IGNORECASE)
 
+# A rating label alone on its line ("**Rating**", "Rating:"), with the call on the next line.
+_LABEL_ONLY_RE = re.compile(
+    r"[-+*\u2022]?\s*[\s*_#]*" + _OWN_QUALIFIER + r"rating[\s*_]*[:\-\u2010-\u2015]?[\s*_]*",
+    re.IGNORECASE,
+)
+_LONE_WORD_RE = re.compile(r"[\s*_]*(\w+)[\s*_.]*")
+_LABEL_TRAILING = " \t*_:-\u2010\u2011\u2012\u2013\u2014\u2015"
+
+
+def _join_split_ratings(lines: list[str]) -> list[str]:
+    """Put a rating label and the lone rating word under it on one line.
+
+    Some models write ``**Rating**`` and then the call on the next line. Only a label alone on its
+    line followed by a line holding nothing but a rating word is joined, so prose is never read as a call.
+    """
+    joined: list[str] = []
+    index = 0
+    while index < len(lines):
+        line = lines[index]
+        following = _LONE_WORD_RE.fullmatch(lines[index + 1]) if index + 1 < len(lines) else None
+        if (
+            following
+            and following.group(1).lower() in _RATING_SET
+            and _LABEL_ONLY_RE.fullmatch(line)
+        ):
+            joined.append(line.rstrip(_LABEL_TRAILING) + ": " + following.group(1))
+            index += 2
+        else:
+            joined.append(line)
+            index += 1
+    return joined
+
+
 def extract_rating(text: str) -> str | None:
     """Extract a 5-tier rating from its label, or ``None`` if there is none.
 
@@ -71,7 +104,9 @@ def extract_rating(text: str) -> str | None:
     # counts. Either way they must agree: ratings that differ, with nothing
     # marking which one is the call, are no call (#1170). Lines presenting the
     # scale itself are a legend the model echoed, not a call.
-    lines = [line for line in norm.splitlines() if line.strip() and not _RATING_SCALE_RE.search(line)]
+    lines = _join_split_ratings(
+        [line for line in norm.splitlines() if line.strip() and not _RATING_SCALE_RE.search(line)]
+    )
     first = next((line for line in lines if not line.lstrip().startswith("#")
                   or _RATING_LINE_RE.match(line)), "")
     m = _RATING_LINE_RE.match(first)
