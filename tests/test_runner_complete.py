@@ -7,7 +7,7 @@ import requests
 from fastapi.testclient import TestClient
 
 import tradingagents.runner.app as runner_app
-from tradingagents.runner.complete import MAX_INPUT_CHARS, Completer
+from tradingagents.runner.complete import MAX_INPUT_CHARS, REASONING_HEADROOM, Completer
 from tradingagents.runner.store import JobStore
 
 TOKEN = "x" * 32
@@ -137,3 +137,20 @@ def test_a_call_in_flight_keeps_the_node_awake_and_too_many_are_refused(tmp_path
     first.join()
     second.join()
     assert client.get("/v1/activity", headers=AUTH).json()["busy"] is False
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("asked, sent", [(False, "low"), (True, "medium")])
+def test_gpt_oss_cannot_stop_reasoning_so_it_gets_a_level_and_headroom(tmp_path, monkeypatch, asked, sent):
+    calls = []
+
+    def post(url, *, json, timeout):
+        calls.append(json)
+        return _Reply({"message": {"content": "{}"}, "eval_count": 5, "done_reason": "stop"})
+
+    client, _ = _client(tmp_path, monkeypatch, post, model="gpt-oss:20b")
+
+    client.post("/v1/complete", headers=AUTH, json={**BODY, "think": asked})
+
+    assert calls[0]["think"] == sent
+    assert calls[0]["options"]["num_predict"] == BODY["max_tokens"] + REASONING_HEADROOM

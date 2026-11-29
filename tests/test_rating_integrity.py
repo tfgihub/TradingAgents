@@ -301,3 +301,21 @@ def test_ratings_that_disagree_with_no_line_of_the_decisions_own_need_review(tex
     """When the text never states its own rating in the decision's shape and the
     ratings it names disagree, nobody can tell which is the call (#1170)."""
     assert extract_rating(text) is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("label", ["**Rating**  ", "**Rating:**", "Rating:", "## Rating", "- **Rating**"])
+def test_a_rating_label_with_the_call_on_the_next_line_is_read(label):
+    """gpt-oss writes the label alone and the call under it."""
+    text = f"{label}\n\nUnderweight  \n\n**Executive Summary**\nReduce the position."
+    assert extract_rating(text) == "Underweight"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("text", [
+    "**Rating**\nThe committee was split between Buy and Sell.",
+    "## Rating\nBuy or Sell?",
+    "Rating\nHold the line on costs, the CFO said.",
+])
+def test_a_label_followed_by_prose_is_still_no_call(text):
+    assert extract_rating(text) is None
