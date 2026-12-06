@@ -319,3 +319,22 @@ def test_a_rating_label_with_the_call_on_the_next_line_is_read(label):
 ])
 def test_a_label_followed_by_prose_is_still_no_call(text):
     assert extract_rating(text) is None
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("first", ["**Sell**", "Underweight", "## **Overweight**", "**Hold.**", "`Buy`"])
+def test_a_decision_opening_with_only_the_rating_word_is_that_call(first):
+    """gpt-oss opens with the call alone and no label."""
+    assert extract_rating(f"{first}\n\n**Executive Summary**\nTrim the position.") == first.strip("*#` .").capitalize()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("text, expected", [
+    ("**Sell**\n\nRating: Buy", "Buy"),               # a label wins over a bare opening word
+    ("Sell-side analysts disagree.\n\nRating: Buy", "Buy"),
+    ("Seller beware: margins are thin.", None),
+    ("**Sell** pressure is easing, so we wait.", None),
+    ("Buy or Sell?\n\nThe committee was split.", None),
+])
+def test_a_bare_word_rule_never_overrides_a_label_or_reads_prose(text, expected):
+    assert extract_rating(text) == expected

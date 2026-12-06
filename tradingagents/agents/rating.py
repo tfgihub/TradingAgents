@@ -58,6 +58,8 @@ _LABEL_ONLY_RE = re.compile(
     re.IGNORECASE,
 )
 _LONE_WORD_RE = re.compile(r"[\s*_]*(\w+)[\s*_.]*")
+# A decision whose first line is only the rating word ("**Sell**", "Underweight"), with no label.
+_BARE_RATING_RE = re.compile(r"[\s*_#>`]*(\w+)[\s*_.!:`]*")
 _LABEL_TRAILING = " \t*_:-\u2010\u2011\u2012\u2013\u2014\u2015"
 
 
@@ -125,7 +127,11 @@ def extract_rating(text: str) -> str | None:
     # one the text argues against ("not a Sell"), and reading it reports a
     # direction nobody decided.
     found = own or labels
-    return found[0] if found and len(set(found)) == 1 else None
+    if found:
+        return found[0] if len(set(found)) == 1 else None
+    # No label anywhere: models such as gpt-oss open with the call alone on the first line.
+    bare = _BARE_RATING_RE.fullmatch(lines[0]) if lines else None
+    return bare.group(1).capitalize() if bare and bare.group(1).lower() in _RATING_SET else None
 
 
 def parse_rating(text: str, default: str = RATING_REVIEW) -> str:
